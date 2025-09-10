@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Student Result Management (Frontend)</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --accent:#2b7cff; --muted:#6b7280;
+  }
+  *{box-sizing:border-box}
+  body{font-family:Inter, system-ui, Arial; margin:0; background:var(--bg); color:#111;}
+  .container{max-width:980px;margin:28px auto;padding:18px;}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{font-size:20px;margin:0}
+  .card{background:var(--card);border-radius:10px;padding:16px;box-shadow:0 6px 18px rgba(12,15,30,0.06);margin-top:16px}
+  form.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+  input[type="text"], input[type="number"], select{
+    width:100%;padding:8px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px;
+  }
+  .full{grid-column:1/-1}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:var(--accent);color:white;border:0;padding:8px 10px;border-radius:8px;cursor:pointer}
+  button.ghost{background:#eef3ff;color:var(--accent);border:1px solid #d7e6ff}
+  .controls{display:flex;gap:8px;align-items:center;margin-top:10px}
+  .table-wrap{overflow:auto;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:10px;border-bottom:1px solid #eef0f4;text-align:left}
+  th{background:#fbfdff;position:sticky;top:0}
+  .small{font-size:12px;color:var(--muted)}
+  .grade-A{color:green;font-weight:600}
+  .grade-B{color:#0f766e;font-weight:600}
+  .grade-C{color:#b45309;font-weight:600}
+  .grade-F{color:#b91c1c;font-weight:700}
+  .flex{display:flex;gap:8px;align-items:center}
+  .search{margin-left:auto}
+  @media (max-width:720px){
+    form.row{grid-template-columns:1fr}
+    .search{margin-left:0}
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Student Result Management System</h1>
+      <div class="small">Frontend-only • Stores data in browser • Use for resume / GitHub Pages</div>
+    </div>
+    <div class="flex">
+      <button id="exportCsvBtn">Export CSV</button>
+      <button id="printBtn" class="ghost">Print</button>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="formTitle">
+    <h2 id="formTitle" style="font-size:16px;margin:0 0 12px 0">Add / Edit Student</h2>
+
+    <form id="studentForm" class="row" onsubmit="return false;">
+      <input type="hidden" id="studentId" />
+      <div>
+        <label for="name">Student Name</label>
+        <input id="name" type="text" required placeholder="Full name" />
+      </div>
+
+      <div>
+        <label for="roll">Roll / ID</label>
+        <input id="roll" type="text" placeholder="e.g. 2023CS001" />
+      </div>
+
+      <div>
+        <label for="s1">Subject 1 (0-100)</label>
+        <input id="s1" type="number" min="0" max="100" required />
+      </div>
+
+      <div>
+        <label for="s2">Subject 2 (0-100)</label>
+        <input id="s2" type="number" min="0" max="100" required />
+      </div>
+
+      <div>
+        <label for="s3">Subject 3 (0-100)</label>
+        <input id="s3" type="number" min="0" max="100" required />
+      </div>
+
+      <div>
+        <label for="s4">Subject 4 (optional)</label>
+        <input id="s4" type="number" min="0" max="100" />
+      </div>
+
+      <div class="full">
+        <div class="actions">
+          <button id="saveBtn">Save Student</button>
+          <button id="resetBtn" type="button" class="ghost">Reset</button>
+          <div class="search" style="margin-left:auto">
+            <input id="search" placeholder="Search by name or roll" style="padding:8px;border-radius:8px;border:1px solid #e6e9ef" />
+          </div>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <h3 style="margin:0;font-size:16px">Results</h3>
+      <div class="small">Total students: <span id="count">0</span></div>
+      <div style="margin-left:auto">
+        <label class="small" for="sortSelect">Sort:</label>
+        <select id="sortSelect">
+          <option value="added-desc">Newest</option>
+          <option value="name-asc">Name A → Z</option>
+          <option value="total-desc">Total ↓</option>
+          <option value="grade-desc">Grade</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="studentsTable" aria-live="polite">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Roll</th>
+            <th>Name</th>
+            <th>Marks (S1-S4)</th>
+            <th>Total</th>
+            <th>Grade</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer style="text-align:center;margin-top:14px" class="small card">
+    <div>Made with HTML, CSS, JavaScript • Data saved to browser storage</div>
+    <div style="margin-top:6px">Tip: Host this `index.html` on GitHub Pages to show a live demo on your resume.</div>
+  </footer>
+</div>
+
+<script>
+/* ---------- Utilities ---------- */
+const STORAGE_KEY = 'srms_students_v1';
+
+function loadStudents(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){ console.error(e); return [];}
+}
+function saveStudents(arr){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
+}
+function uid(){ return 'id_' + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+/* ---------- Grade Logic ---------- */
+function calcTotalAndGrade(s){
+  // Accept array of marks; ignore empty/null
+  const marks = s.map(v => (v===''||v===null||v===undefined) ? 0 : Number(v));
+  const total = marks.reduce((a,b)=>a+(isNaN(b)?0:b),0);
+  // Percent out of available max (4 subjects * 100)
+  const max = 400;
+  const percent = (total / max) * 100;
+  let grade = 'F';
+  if(percent >= 75) grade = 'A';
+  else if(percent >= 60) grade = 'B';
+  else if(percent >= 45) grade = 'C';
+  else grade = 'F';
+  return { total, percent: Math.round(percent*10)/10, grade };
+}
+
+/* ---------- DOM & Handlers ---------- */
+const form = document.getElementById('studentForm');
+const tbody = document.getElementById('tbody');
+const countEl = document.getElementById('count');
+const searchInput = document.getElementById('search');
+const sortSelect = document.getElementById('sortSelect');
+
+let students = loadStudents();
+renderTable();
+
+document.getElementById('saveBtn').addEventListener('click', ()=>{
+  const id = document.getElementById('studentId').value;
+  const name = document.getElementById('name').value.trim();
+  const roll = document.getElementById('roll').value.trim();
+  const s1 = document.getElementById('s1').value;
+  const s2 = document.getElementById('s2').value;
+  const s3 = document.getElementById('s3').value;
+  const s4 = document.getElementById('s4').value;
+
+  if(!name || s1 === '' || s2 === '' || s3 === '') { alert('Please fill required fields (name + first 3 subjects).'); return; }
+  const { total, percent, grade } = calcTotalAndGrade([s1,s2,s3,s4]);
+
+  if(id){
+    // edit
+    const idx = students.findIndex(x=>x.id===id);
+    if(idx>-1){
+      students[idx] = {...students[idx], name, roll, s1:+s1, s2:+s2, s3:+s3, s4:(s4==='')?null:+s4, total, percent, grade, updated: Date.now()};
+    }
+  } else {
+    // add
+    students.unshift({
+      id: uid(), name, roll, s1:+s1, s2:+s2, s3:+s3, s4:(s4==='')?null:+s4,
+      total, percent, grade, added: Date.now()
+    });
+  }
+  saveStudents(students);
+  resetForm();
+  renderTable();
+});
+
+document.getElementById('resetBtn').addEventListener('click', resetForm);
+
+function resetForm(){
+  document.getElementById('studentId').value = '';
+  form.reset();
+  document.getElementById('name').focus();
+}
+
+function renderTable(){
+  const q = searchInput.value.trim().toLowerCase();
+  let list = students.slice();
+
+  // search
+  if(q){
+    list = list.filter(s => (s.name||'').toLowerCase().includes(q) || (s.roll||'').toLowerCase().includes(q));
+  }
+
+  // sort
+  const sortBy = sortSelect.value;
+  if(sortBy === 'name-asc') list.sort((a,b)=>a.name.localeCompare(b.name));
+  else if(sortBy === 'total-desc') list.sort((a,b)=>b.total - a.total);
+  else if(sortBy === 'grade-desc') list.sort((a,b)=>b.grade.localeCompare(a.grade));
+  else list.sort((a,b)=> (b.added||0) - (a.added||0));
+
+  tbody.innerHTML = '';
+  list.forEach((s, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td>${escapeHtml(s.roll||'—')}</td>
+      <td>${escapeHtml(s.name)}</td>
+      <td>${[s.s1,s.s2,s.s3,(s.s4!=null? s.s4 : '—')].join(' • ')}</td>
+      <td>${s.total}</td>
+      <td><span class="${gradeClass(s.grade)}">${s.grade}</span><div class="small">${s.percent}%</div></td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button class="ghost" onclick="editStudent('${s.id}')">Edit</button>
+          <button onclick="deleteStudent('${s.id}')">Delete</button>
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+  countEl.textContent = list.length;
+}
+
+function gradeClass(g){
+  if(g==='A') return 'grade-A';
+  if(g==='B') return 'grade-B';
+  if(g==='C') return 'grade-C';
+  return 'grade-F';
+}
+
+function editStudent(id){
+  const s = students.find(x=>x.id===id);
+  if(!s) return;
+  document.getElementById('studentId').value = s.id;
+  document.getElementById('name').value = s.name;
+  document.getElementById('roll').value = s.roll || '';
+  document.getElementById('s1').value = s.s1;
+  document.getElementById('s2').value = s.s2;
+  document.getElementById('s3').value = s.s3;
+  document.getElementById('s4').value = s.s4 || '';
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function deleteStudent(id){
+  if(!confirm('Delete this record?')) return;
+  students = students.filter(x=>x.id!==id);
+  saveStudents(students);
+  renderTable();
+}
+
+searchInput.addEventListener('input', renderTable);
+sortSelect.addEventListener('change', renderTable);
+
+/* Export CSV */
+document.getElementById('exportCsvBtn').addEventListener('click', ()=>{
+  if(!students.length){ alert('No records to export'); return; }
+  const headers = ['Roll','Name','S1','S2','S3','S4','Total','Percent','Grade'];
+  const rows = students.map(s => [
+    csvSafe(s.roll||''), csvSafe(s.name), s.s1, s.s2, s.s3, (s.s4!=null? s.s4:''), s.total, s.percent, s.grade
+  ]);
+  const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'student_results.csv'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+/* Print */
+document.getElementById('printBtn').addEventListener('click', ()=> window.print());
+
+/* Small helpers */
+function csvSafe(v){ return `"${String(v).replace(/"/g,'""')}"`; }
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* initialize sample if empty (optional) */
+if(!students.length){
+  students = [
+    {id:uid(), roll:'2023CS001', name:'Anita Rao', s1:85,s2:78,s3:90,s4:72, ...calcTotalAndGrade([85,78,90,72]), added:Date.now()},
+    {id:uid(), roll:'2023CS002', name:'Ramesh K', s1:68,s2:71,s3:61,s4:null, ...calcTotalAndGrade([68,71,61,null]), added:Date.now()-20000}
+  ];
+  saveStudents(students);
+  renderTable();
+}
+
+/* Expose functions to global for inline handlers */
+window.editStudent = editStudent;
+window.deleteStudent = deleteStudent;
+</script>
+</body>
+</html>
